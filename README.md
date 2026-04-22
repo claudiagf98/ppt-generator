@@ -8,10 +8,7 @@ A Python-based tool for automatically generating PowerPoint presentations from m
 - **Markdown to PowerPoint Conversion**: Convert markdown files to professional PPT presentations
 - **Custom Template Support**: Use your own corporate templates (e.g. HPE) — the tool reads layouts, footers, and theme colors automatically
 - **Automatic Content Layout**: Smart slide type detection (title, agenda, section, content, closing)
-- **Inline Bold Formatting**: Supports `**bold**` text within bullet points
 - **Multiple Built-in Themes**: modern, tech, nature, elegant, vibrant, corporate, creative, dark
-- **Batch Processing**: Process multiple markdown files at once
-- **Unified CLI**: Single command-line interface for all operations
 
 ## Installation
 
@@ -35,11 +32,15 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-4. Generate default template:
+4. Generate default templates:
 
 ```bash
-python main.py template
+python main.py template --all
 ```
+
+5. Upload custom template:
+
+Place your `.pptx` template in `templates/`
 
 ## Quick Start
 
@@ -63,25 +64,7 @@ Open [http://localhost:8501](http://localhost:8501) in your browser.
 streamlit run app.py
 ```
 
-### Check Environment
-
-```bash
-python main.py check
-```
-
-### Generate Built-in Templates
-
-```bash
-# Generate all theme templates
-python main.py template --all
-
-# Generate a specific theme
-python main.py template --theme dark --output templates/dark_template.pptx
-```
-
-### Use a Custom Corporate Template
-
-Place your `.pptx` template in `templates/` and pass it with `--template`:
+### Using console commands
 
 ```bash
 python main.py generate -i input-md -o output-ppt --template templates/my_company_template.pptx
@@ -129,7 +112,6 @@ That's it! You can also skip Step 1 and write the markdown manually.
 | `-t, --template` | Template path (default: `templates/modern_template.pptx`) |
 | `-m, --mode` | Generation mode: `simple` or `detailed` (default: simple) |
 | `-c, --clean` | Clean existing PPT files first |
-
 
 
 ## Project Structure
