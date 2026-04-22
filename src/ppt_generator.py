@@ -193,12 +193,47 @@ class PPTGenerator:
     def _apply_footer(self, slide):
         """Populate footer and slide number placeholders on a slide."""
         self.slide_index += 1
+
+        # Clone footer/slide-number placeholders from layout if missing on slide
+        slide_ph_types = set()
+        for shape in slide.placeholders:
+            slide_ph_types.add(shape.placeholder_format.type)
+
+        layout = slide.slide_layout
+        for layout_shape in layout.placeholders:
+            lph_type = layout_shape.placeholder_format.type
+            if lph_type in (13, 15) and lph_type not in slide_ph_types:
+                # Copy the layout placeholder XML element onto the slide
+                import copy
+                sp = copy.deepcopy(layout_shape._element)
+                slide.shapes._spTree.append(sp)
+
+        # Now populate them
         for shape in slide.placeholders:
             ph_type = shape.placeholder_format.type
             if ph_type == 15 and self.footer_text:  # FOOTER
-                shape.text = self.footer_text
+                tf = shape.text_frame
+                tf.clear()
+                p = tf.paragraphs[0]
+                p.alignment = PP_ALIGN.RIGHT
+                run = p.add_run()
+                run.text = self.footer_text
+                run.font.size = Pt(9)
+                if self.theme.get('text'):
+                    run.font.color.rgb = self.theme['text']
+                if self.theme.get('font'):
+                    run.font.name = self.theme['font']
             elif ph_type == 13:  # SLIDE_NUMBER
-                shape.text = str(self.slide_index)
+                tf = shape.text_frame
+                tf.clear()
+                p = tf.paragraphs[0]
+                run = p.add_run()
+                run.text = str(self.slide_index)
+                run.font.size = Pt(9)
+                if self.theme.get('text'):
+                    run.font.color.rgb = self.theme['text']
+                if self.theme.get('font'):
+                    run.font.name = self.theme['font']
 
     def _clear_existing_slides(self):
         """Remove all existing slides from the presentation, keeping only layouts."""
@@ -216,6 +251,7 @@ class PPTGenerator:
             'title_subtitle': Pt(28),   # Subtitle on title page
             'section_title': Pt(40),    # Section header title
             'slide_title': Pt(30),      # Regular slide title
+            'closing_title': Pt(44),    # Closing/Thank You slide title
             'body': Pt(20),             # Normal body text
             'bullet_l1': Pt(20),        # Level 1 bullets
             'bullet_l2': Pt(20),        # Level 2 bullets  
@@ -542,6 +578,8 @@ class PPTGenerator:
                     para.font.size = self.font_sizes['title_main']
                 elif slide_type == 'section':
                     para.font.size = self.font_sizes['section_title']
+                elif slide_type == 'closing':
+                    para.font.size = self.font_sizes['closing_title']
                 else:
                     para.font.size = self.font_sizes['slide_title']
                 para.font.bold = True
