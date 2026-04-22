@@ -13,7 +13,9 @@ from pptx.util import Inches, Pt
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR, MSO_AUTO_SIZE
 from pptx.dml.color import RGBColor
 from typing import Dict, List, Tuple, Optional
+from lxml import etree
 import re
+import zipfile
 
 
 class PPTGenerator:
@@ -23,12 +25,16 @@ class PPTGenerator:
     TITLE_KEYWORDS = []  # First slide is always title
     TOC_KEYWORDS = ['目录', '大纲', 'contents', 'outline', 'agenda']
     SECTION_KEYWORDS = ['章节', '部分', 'section', 'part']
-    CLOSING_KEYWORDS = ['总结', '结束', '谢谢', '感谢', 'summary', 'conclusion', 
+    CLOSING_KEYWORDS = ['总结', '结束', '谢谢', '感谢', 'summary',
                         'thank', 'q&a', '问答', '引用', '参考']
     
     def __init__(self, template_path: str = None):
         self.template_path = template_path or "templates/modern_template.pptx"
         self.prs = Presentation(self.template_path)
+        
+        # Extract theme from template slides before clearing them
+        self.theme = self._extract_theme_from_slides()
+        self.footer_text = self._extract_footer_text()
         
         # Remove any existing slides from template (keep only layouts)
         self._clear_existing_slides()
@@ -36,6 +42,164 @@ class PPTGenerator:
         self.slide_layouts = self._get_layouts_by_name()
         self.slide_index = 0  # Track slide position
     
+    @staticmethod
+    def _safe_rgb(color_obj):
+        """Safely extract RGB from a color object, returning None for theme/inherited colors."""
+        try:
+            return color_obj.rgb
+        except Exception:
+            return None
+
+    def _extract_theme_from_slides(self) -> Dict:
+        """Extract theme colors and font from template slides, falling back to XML theme."""
+        theme = {
+            'background': None,
+            'section_bg': None,
+            'primary': None,
+            'text': None,
+            'accent': None,
+            'secondary': None,
+            'font': None,
+        }
+        
+        slides = list(self.prs.slides)
+        
+        # --- Try extracting from slide shapes (works for tool-generated templates) ---
+        if slides:
+            if len(slides) > 0:
+                s = slides[0]
+                try:
+                    theme['background'] = self._safe_rgb(s.background.fill.fore_color)
+                except Exception:
+                    pass
+                for shape in s.shapes:
+                    if shape.has_text_frame:
+                        for para in shape.text_frame.paragraphs:
+                            for run in para.runs:
+                                rgb = self._safe_rgb(run.font.color)
+                                if rgb is not None:
+                                    if theme['primary'] is None:
+                                        theme['primary'] = rgb
+                                    elif theme['accent'] is None:
+                                        theme['accent'] = rgb
+                                if run.font.name and theme['font'] is None:
+                                    theme['font'] = run.font.name
+
+            if len(slides) > 1:
+                s = slides[1]
+                try:
+                    theme['section_bg'] = self._safe_rgb(s.background.fill.fore_color)
+                except Exception:
+                    pass
+
+            if len(slides) > 2:
+                s = slides[2]
+                for shape in s.shapes:
+                    if shape.has_text_frame:
+                        for para in shape.text_frame.paragraphs:
+                            for run in para.runs:
+                                rgb = self._safe_rgb(run.font.color)
+                                if rgb is not None and rgb != theme.get('primary'):
+                                    theme['text'] = rgb
+                                    break
+                        if theme['text']:
+                            break
+                    if not shape.has_text_frame:
+                        try:
+                            theme['secondary'] = self._safe_rgb(shape.fill.fore_color)
+                        except Exception:
+                            pass
+
+        # --- Fallback: extract from PPTX theme XML (for corporate templates with inherited colors) ---
+        if not theme['primary'] or not theme['font']:
+            xml_theme = self._extract_theme_from_xml()
+            for key, val in xml_theme.items():
+                if theme[key] is None and val is not None:
+                    theme[key] = val
+
+        return theme
+
+    def _extract_theme_from_xml(self) -> Dict:
+        """Extract theme colors and fonts from the PPTX theme XML."""
+        theme = {
+            'background': None,
+            'section_bg': None,
+            'primary': None,
+            'text': None,
+            'accent': None,
+            'secondary': None,
+            'font': None,
+        }
+        ns = {'a': 'http://schemas.openxmlformats.org/drawingml/2006/main'}
+
+        try:
+            with zipfile.ZipFile(self.template_path) as z:
+                for name in z.namelist():
+                    if 'theme' in name.lower() and name.endswith('.xml'):
+                        data = z.read(name)
+                        root = etree.fromstring(data)
+
+                        # Color scheme
+                        cs = root.find('.//a:clrScheme', ns)
+                        if cs is not None:
+                            color_map = {}
+                            for child in cs:
+                                tag = child.tag.split('}')[-1]
+                                for sub in child:
+                                    val = sub.attrib.get('val', sub.attrib.get('lastClr'))
+                                    if val and len(val) == 6:
+                                        color_map[tag] = RGBColor.from_string(val)
+                                        break
+
+                            # Map theme color roles to our theme dict
+                            theme['text'] = color_map.get('dk1')
+                            theme['background'] = color_map.get('lt1')
+                            theme['primary'] = color_map.get('accent1')
+                            theme['accent'] = color_map.get('dk2') or color_map.get('lt2')
+                            theme['secondary'] = color_map.get('accent2')
+                            theme['section_bg'] = color_map.get('accent1')
+
+                        # Font scheme
+                        fs = root.find('.//a:fontScheme', ns)
+                        if fs is not None:
+                            major = fs.find('.//a:majorFont/a:latin', ns)
+                            if major is not None:
+                                theme['font'] = major.attrib.get('typeface')
+                            if not theme['font']:
+                                minor = fs.find('.//a:minorFont/a:latin', ns)
+                                if minor is not None:
+                                    theme['font'] = minor.attrib.get('typeface')
+
+                        break
+        except Exception:
+            pass
+
+        return theme
+
+    def _extract_footer_text(self) -> str:
+        """Extract footer text from existing template slides."""
+        for slide in self.prs.slides:
+            for shape in slide.shapes:
+                try:
+                    ph = shape.placeholder_format
+                except ValueError:
+                    continue
+                if ph and ph.type == 15 and shape.has_text_frame:  # FOOTER type
+                    text = shape.text_frame.text.strip()
+                    if text:
+                        return text
+        return ""
+
+    def _apply_footer(self, slide):
+        """Populate footer and slide number placeholders on a slide."""
+        self.slide_index += 1
+        for shape in slide.placeholders:
+            ph_type = shape.placeholder_format.type
+            if ph_type == 15 and self.footer_text:  # FOOTER
+                shape.text = self.footer_text
+            elif ph_type == 13:  # SLIDE_NUMBER
+                shape.text = str(self.slide_index)
+
     def _clear_existing_slides(self):
         """Remove all existing slides from the presentation, keeping only layouts."""
         # Get list of slide IDs to delete
@@ -51,10 +215,10 @@ class PPTGenerator:
             'title_main': Pt(44),       # Main title on title page
             'title_subtitle': Pt(28),   # Subtitle on title page
             'section_title': Pt(40),    # Section header title
-            'slide_title': Pt(36),      # Regular slide title
-            'body': Pt(24),             # Normal body text
-            'bullet_l1': Pt(24),        # Level 1 bullets
-            'bullet_l2': Pt(22),        # Level 2 bullets  
+            'slide_title': Pt(30),      # Regular slide title
+            'body': Pt(20),             # Normal body text
+            'bullet_l1': Pt(20),        # Level 1 bullets
+            'bullet_l2': Pt(20),        # Level 2 bullets  
             'bullet_l3': Pt(20),        # Level 3 bullets
             'toc_item': Pt(26),         # TOC items
             'table_header': Pt(20),     # Table headers
@@ -79,17 +243,25 @@ class PPTGenerator:
         for layout in self.prs.slide_layouts:
             name = layout.name.lower().strip()
             layouts[name] = layout
-            # Also map common variations
-            if 'title' in name and 'content' not in name:
-                layouts['title'] = layout
-            elif 'toc' in name or 'contents' in name:
-                layouts['toc'] = layout
-            elif 'section' in name:
-                layouts['section'] = layout
-            elif 'closing' in name or 'end' in name:
-                layouts['closing'] = layout
-            elif 'content' in name:
+
+            # Map to canonical types — prefer first match, don't overwrite
+            if name == 'title slide' or name.startswith('cover'):
+                if 'title' not in layouts:
+                    layouts['title'] = layout
+            elif name == 'agenda' or 'toc' in name or 'table of contents' in name:
+                if 'toc' not in layouts:
+                    layouts['toc'] = layout
+            elif name.startswith('divider') or 'section' in name:
+                if 'section' not in layouts:
+                    layouts['section'] = layout
+            elif name.startswith('thank') or 'closing' in name or 'end' in name:
+                if 'closing' not in layouts:
+                    layouts['closing'] = layout
+            elif name == 'title and content' or 'conclusion' in name:
                 layouts['content'] = layout
+            elif 'content' in name and 'content' not in layouts and 'caption' not in name and 'picture' not in name:
+                layouts['content'] = layout
+
         return layouts
 
     def _detect_slide_type(self, title: str, content: str, is_first: bool) -> str:
@@ -156,8 +328,9 @@ class PPTGenerator:
         return title
 
     def _extract_subtitle(self, lines: List[str], start_idx: int) -> Tuple[str, int]:
-        """Extract subtitle from content lines."""
+        """Extract subtitle, speaker, and date from content lines."""
         subtitle = ""
+        self._title_meta = {'speaker': '', 'date': ''}
         new_start = start_idx
         
         for i, line in enumerate(lines[start_idx:], start_idx):
@@ -165,8 +338,11 @@ class PPTGenerator:
             if stripped.startswith('- **副标题**') or stripped.startswith('- **Subtitle**'):
                 subtitle = stripped.split(':', 1)[-1].strip() if ':' in stripped else ''
                 new_start = i + 1
-            elif stripped.startswith('- **日期**') or stripped.startswith('- **演讲者**'):
-                # Skip metadata lines
+            elif stripped.startswith('- **日期**') or stripped.startswith('- **Date**'):
+                self._title_meta['date'] = stripped.split(':', 1)[-1].strip() if ':' in stripped else ''
+                new_start = i + 1
+            elif stripped.startswith('- **演讲者**') or stripped.startswith('- **Speaker**'):
+                self._title_meta['speaker'] = stripped.split(':', 1)[-1].strip() if ':' in stripped else ''
                 new_start = i + 1
             elif stripped and not stripped.startswith('-'):
                 break
@@ -221,12 +397,35 @@ class PPTGenerator:
                 item['font_size'] = self.font_sizes['body']
             
             # Clean markdown formatting
-            item['text'] = re.sub(r'\*\*([^*]+)\*\*', r'\1', item['text'])
+            # Keep raw text with ** markers — bold will be handled at render time
             
             if item['text']:
                 formatted.append(item)
         
         return formatted
+
+    def _add_formatted_runs(self, paragraph, text: str, font_size, text_color, bold_all: bool = False):
+        """Add runs to a paragraph, parsing **bold** markers into bold runs."""
+        theme_font = self.theme.get('font')
+        
+        # Split text by **bold** markers
+        parts = re.split(r'(\*\*[^*]+\*\*)', text)
+        
+        for part in parts:
+            if not part:
+                continue
+            is_bold = part.startswith('**') and part.endswith('**')
+            if is_bold:
+                part = part[2:-2]  # strip **
+            
+            run = paragraph.add_run()
+            run.text = part
+            run.font.size = font_size
+            run.font.bold = bold_all or is_bold
+            if text_color:
+                run.font.color.rgb = text_color
+            if theme_font:
+                run.font.name = theme_font
 
     def _apply_content_to_placeholder(self, placeholder, items: List[dict], slide_type: str):
         """Apply formatted content to a placeholder shape."""
@@ -237,29 +436,67 @@ class PPTGenerator:
         tf.clear()
         tf.word_wrap = True
         
+        text_color = self.theme.get('text') or self.theme.get('primary')
+        
         for i, item in enumerate(items):
             if i == 0:
                 p = tf.paragraphs[0]
             else:
                 p = tf.add_paragraph()
             
-            p.text = item['text']
             p.level = item.get('level', 0)
-            
-            # Set bullet
+                       
+            # Set bullet via XML for reliable rendering
             if item.get('is_bullet', False):
-                p.bullet = True
+                pPr = p._p.get_or_add_pPr()
+                buNone = pPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}buNone')
+                if buNone is not None:
+                    pPr.remove(buNone)
+                buChar = etree.SubElement(pPr, '{http://schemas.openxmlformats.org/drawingml/2006/main}buChar')
+                buChar.set('char', '\u2022')
             
-            # Set font
-            if p.runs:
-                run = p.runs[0]
-            else:
-                run = p.add_run()
-                run.text = item['text']
-            
-            run.font.size = item.get('font_size', self.font_sizes['body'])
-            if item.get('bold', False):
-                run.font.bold = True
+            # Add formatted runs (handles **bold** inline markers)
+            self._add_formatted_runs(
+                p, item['text'],
+                font_size=item.get('font_size', self.font_sizes['body']),
+                text_color=text_color,
+                bold_all=item.get('bold', False),
+            )
+
+    def _apply_theme_to_slide(self, slide, slide_type: str):
+        """Apply extracted theme colors to a slide."""
+        theme = self.theme
+        if not any(theme.values()):
+            return
+        
+        # Set background color
+        if slide_type == 'section' and theme.get('section_bg'):
+            slide.background.fill.solid()
+            slide.background.fill.fore_color.rgb = theme['section_bg']
+        elif theme.get('background'):
+            slide.background.fill.solid()
+            slide.background.fill.fore_color.rgb = theme['background']
+
+    def _remove_unused_placeholders(self, slide, slide_type: str, used_idxs: set = None):
+        """Remove extra BODY placeholders that aren't used, to avoid blank text boxes."""
+        if used_idxs is None:
+            used_idxs = set()
+        spTree = slide.shapes._spTree
+        to_remove = []
+        for shape in slide.placeholders:
+            idx = shape.placeholder_format.idx
+            ph_type = shape.placeholder_format.type
+            # Keep title (idx=0), footer (type 15), slide number (type 13)
+            if idx == 0 or ph_type in (15, 13):
+                continue
+            # Keep placeholders we explicitly used
+            if idx in used_idxs:
+                continue
+            # Remove unused BODY (2) placeholders that appear as blank boxes
+            if ph_type == 2 and idx not in used_idxs:
+                to_remove.append(shape._element)
+        for elem in to_remove:
+            spTree.remove(elem)
 
     def create_slide(self, markdown_content: str, is_first: bool = False):
         """Create a single slide from markdown content."""
@@ -286,8 +523,18 @@ class PPTGenerator:
         layout = self._get_layout(slide_type)
         slide = self.prs.slides.add_slide(layout)
         
+        # Apply theme background
+        self._apply_theme_to_slide(slide, slide_type)
+        
+        # Track which placeholder indices we use
+        used_idxs = set()
+        
         # Apply title
+        title_color = self.theme.get('primary')
+        section_title_color = self.theme.get('background')  # section uses bg color for text
+        
         if slide.shapes.title:
+            used_idxs.add(slide.shapes.title.placeholder_format.idx)
             slide.shapes.title.text = title
             tf = slide.shapes.title.text_frame
             for para in tf.paragraphs:
@@ -298,6 +545,12 @@ class PPTGenerator:
                 else:
                     para.font.size = self.font_sizes['slide_title']
                 para.font.bold = True
+                if slide_type == 'section' and section_title_color:
+                    para.font.color.rgb = section_title_color
+                elif title_color:
+                    para.font.color.rgb = title_color
+                if self.theme.get('font'):
+                    para.font.name = self.theme['font']
         
         # Handle title slide subtitle
         if slide_type == 'title':
@@ -306,33 +559,104 @@ class PPTGenerator:
                 # Find subtitle placeholder (idx=1 for subtitle)
                 for shape in slide.placeholders:
                     if shape.placeholder_format.idx == 1:
+                        used_idxs.add(1)
                         shape.text = subtitle
                         for para in shape.text_frame.paragraphs:
                             para.font.size = self.font_sizes['title_subtitle']
+                            if self.theme.get('accent'):
+                                para.font.color.rgb = self.theme['accent']
+                            if self.theme.get('font'):
+                                para.font.name = self.theme['font']
                         break
+            
+            # Populate speaker/date into a BODY placeholder (e.g. idx=23 on HPE Cover)
+            meta = getattr(self, '_title_meta', {})
+            meta_lines = []
+            if meta.get('speaker'):
+                meta_lines.append(meta['speaker'])
+            if meta.get('date'):
+                meta_lines.append(meta['date'])
+            if meta_lines:
+                for shape in slide.placeholders:
+                    idx = shape.placeholder_format.idx
+                    ph_type = shape.placeholder_format.type
+                    if ph_type == 2 and idx not in used_idxs and idx != 0:  # BODY, not already used
+                        used_idxs.add(idx)
+                        tf = shape.text_frame
+                        tf.clear()
+                        for j, line in enumerate(meta_lines):
+                            p = tf.paragraphs[0] if j == 0 else tf.add_paragraph()
+                            p.text = line
+                        break
+
+            self._remove_unused_placeholders(slide, slide_type, used_idxs)
+            self._apply_footer(slide)
             return slide
         
         # Handle section slide (no body content needed)
         if slide_type == 'section':
+            self._remove_unused_placeholders(slide, slide_type, used_idxs)
+            self._apply_footer(slide)
             return slide
         
         # Handle closing slide
         if slide_type == 'closing':
-            # Minimal content for closing
+            self._remove_unused_placeholders(slide, slide_type, used_idxs)
+            self._apply_footer(slide)
             return slide
         
         # Format and apply content for content/toc slides
         formatted_items = self._format_content_for_type(content, slide_type)
         
-        # Find body placeholder
-        body_placeholder = None
+        # For TOC/Agenda: check if layout has multiple BODY placeholders (e.g. HPE Agenda)
+        if slide_type == 'toc':
+            body_placeholders = []
             for shape in slide.placeholders:
-            if shape.placeholder_format.idx == 1:  # Body placeholder
+                idx = shape.placeholder_format.idx
+                ph_type = shape.placeholder_format.type
+                if idx == 0 or ph_type in (15, 13):  # skip title, footer, slide number
+                    continue
+                if ph_type == 2:  # BODY type
+                    body_placeholders.append((idx, shape))
+            
+            if len(body_placeholders) > 1 and formatted_items:
+                # Distribute items across individual placeholders
+                body_placeholders.sort(key=lambda x: x[0])
+                for i, (idx, shape) in enumerate(body_placeholders):
+                    used_idxs.add(idx)
+                    if i < len(formatted_items):
+                        shape.text = formatted_items[i]['text']
+                    else:
+                        shape.text = ""
+                self._remove_unused_placeholders(slide, slide_type, used_idxs)
+                self._apply_footer(slide)
+                return slide
+        
+        # Find body/content placeholder: prefer OBJECT (type 7), then idx=1
+        body_placeholder = None
+        for shape in slide.placeholders:
+            idx = shape.placeholder_format.idx
+            ph_type = shape.placeholder_format.type
+            if idx == 0 or ph_type in (15, 13):  # skip title, footer, slide number
+                continue
+            if ph_type == 7:  # OBJECT — standard content placeholder
                 body_placeholder = shape
+                used_idxs.add(idx)
+                break
+        if not body_placeholder:
+            for shape in slide.placeholders:
+                idx = shape.placeholder_format.idx
+                ph_type = shape.placeholder_format.type
+                if idx == 1 and ph_type not in (15, 13):
+                    body_placeholder = shape
+                    used_idxs.add(idx)
                     break
         
         if body_placeholder and formatted_items:
             self._apply_content_to_placeholder(body_placeholder, formatted_items, slide_type)
+        
+        self._remove_unused_placeholders(slide, slide_type, used_idxs)
+        self._apply_footer(slide)
         
         return slide
 

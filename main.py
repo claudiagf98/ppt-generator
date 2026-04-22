@@ -400,6 +400,8 @@ Examples:
   %(prog)s generate -i llm-lecture-md -o llm-lecture-ppt --mode detailed
   %(prog)s template --theme modern --output templates/modern.pptx
   %(prog)s template --all
+  %(prog)s draft --topic "AI in Healthcare" -o input-md/ai_health.md
+  %(prog)s draft --topic "Q1 Results" -o input-md/q1.md --speaker "John Doe" --slides 8
   %(prog)s check
         """
     )
@@ -424,6 +426,17 @@ Examples:
     
     # Check command
     subparsers.add_parser('check', help='Check environment and dependencies')
+    
+    # Draft command (LLM-based markdown generation)
+    draft_parser = subparsers.add_parser('draft', help='Generate presentation markdown using an LLM')
+    draft_parser.add_argument('--topic', required=True, help='Presentation topic or detailed prompt')
+    draft_parser.add_argument('-o', '--output', default='input-md/draft.md', help='Output markdown file path')
+    draft_parser.add_argument('--speaker', help='Speaker name for title/closing slides')
+    draft_parser.add_argument('--slides', type=int, default=7, help='Approximate number of content slides')
+    draft_parser.add_argument('--language', help='Presentation language (auto-detected if not set)')
+    draft_parser.add_argument('--base-url', help='LLM API base URL (or set LLM_BASE_URL env var)')
+    draft_parser.add_argument('--model', help='LLM model name (or set LLM_MODEL env var)')
+    draft_parser.add_argument('--api-key', help='API key (or set LLM_API_KEY env var)')
     
     return parser
 
@@ -469,6 +482,24 @@ def main():
             clean_existing=args.clean
         )
         return 0 if stats['failed'] == 0 else 1
+    
+    elif args.command == 'draft':
+        from src.llm_md_generator import generate_md_from_llm
+        output_path = generate_md_from_llm(
+            topic=args.topic,
+            output_path=args.output,
+            base_url=getattr(args, 'base_url', None),
+            api_key=getattr(args, 'api_key', None),
+            model=args.model,
+            num_slides=args.slides,
+            language=args.language,
+            speaker=args.speaker,
+        )
+        logger.info(f"Draft saved: {output_path}")
+        logger.info(f"Now generate the PPT:")
+        md_dir = os.path.dirname(output_path) or 'input-md'
+        logger.info(f"  python main.py generate -i {md_dir} -o output-ppt --template templates/hpe_template_2026.pptx")
+        return 0
     
     return 0
 
