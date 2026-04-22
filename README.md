@@ -1,117 +1,133 @@
 # PPT Gen
 
-A Python-based tool for automatically generating PowerPoint presentations from markdown files. This tool uses intelligent layout analysis to format and structure content, making it easy to create professional presentations from markdown documentation.
+A Python tool that generates professional PowerPoint presentations from markdown files. Write (or let AI write) your content in markdown, pick a template, and get a polished `.pptx` — either through a **web UI** or the **command line**.
 
 ## Features
 
-- **AI-Powered Markdown Generation**: Generate presentation content from a topic using an LLM (OpenAI-compatible endpoint)
-- **Markdown to PowerPoint Conversion**: Convert markdown files to professional PPT presentations
-- **Custom Template Support**: Use your own corporate templates (e.g. HPE) — the tool reads layouts, footers, and theme colors automatically
-- **Automatic Content Layout**: Smart slide type detection (title, agenda, section, content, closing)
-- **Multiple Built-in Themes**: modern, tech, nature, elegant, vibrant, corporate, creative, dark
+- **AI-Powered Drafting** — describe a topic and an LLM writes the slide markdown for you
+- **Markdown → PPTX** — automatic layout detection (title, agenda, section, content, closing)
+- **Corporate Templates** — drop any `.pptx` in `templates/` and the tool reads its layouts, footers, colors and fonts
+- **Inline Formatting** — `**bold**` text and nested bullet points carry over to slides
+- **Built-in Themes** — modern, tech, nature, elegant, vibrant, corporate, creative, dark
+- **Two interfaces** — Streamlit web UI *or* CLI, your choice
+
+---
 
 ## Installation
 
-1. Clone the repository:
-
 ```bash
-git clone 
+git clone <repo-url>
 cd ppt-gen
-```
-
-2. Create a virtual environment (recommended):
-
-```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-3. Install dependencies:
-
-```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-4. Generate default templates:
+Place your corporate `.pptx` template in `templates/`, or generate the built-in ones:
 
 ```bash
 python main.py template --all
 ```
 
-5. Upload custom template:
+### Environment variables
 
-Place your `.pptx` template in `templates/`
+Create a `.env` file with your LLM settings:
 
-## Quick Start
+```
+LLM_BASE_URL=""
+LLM_MODEL=""
+LLM_API_KEY=none
+```
 
-### Web UI (recommended)
+Both the web UI and the CLI read from this file automatically.
 
-The easiest way to use PPT Gen is the Streamlit web interface, which guides you through both steps — AI markdown drafting and PPTX generation — without touching the command line.
+---
 
-**With Docker Compose:**
+## Usage
+
+### Option A — Web UI (recommended)
+
+The Streamlit interface walks you through two steps visually: draft the markdown with AI, review/edit it, then generate the PPTX and download it.
+
+**Run with Docker (one command):**
 
 ```bash
 docker compose up --build
 ```
 
-Open [http://localhost:8501](http://localhost:8501) in your browser.
-
-> The `.env` file is loaded automatically for LLM settings. Templates are mounted from `templates/`, so you can add or swap `.pptx` files without rebuilding the image.
-
-**Without Docker:**
+**Or run locally:**
 
 ```bash
 streamlit run app.py
 ```
 
-### Using console commands
+Then open [http://localhost:8501](http://localhost:8501).
+
+From the sidebar you can choose the template and adjust LLM settings. The workflow is:
+
+1. **Step 1** — Enter a topic, number of slides, language and speaker → click *Generate Markdown* → the AI draft appears in an editable text box.
+2. **Step 2** — Click *Generate PPTX* → download the presentation.
+
+> Templates are mounted as a Docker volume (`templates/`), so you can add or swap `.pptx` files without rebuilding the image.
+
+---
+
+### Option B — Command Line
+
+#### Draft markdown with AI
 
 ```bash
-python main.py generate -i input-md -o output-ppt --template templates/my_company_template.pptx
+python main.py draft --topic "AI in Healthcare" \
+  -o input-md/ai_health.md \
+  --speaker "Claudia Garmendia" \
+  --slides 8
 ```
 
-The tool will automatically detect layouts (Cover, Agenda, Divider, Title and Content, Thank You) and extract theme colors and fonts.
-
-### Two-Step Workflow: AI Draft → PPT
-
-**Step 1 — Generate markdown with AI:**
+#### Convert markdown to PPTX
 
 ```bash
-python main.py draft --topic "AI in Healthcare" -o input-md/ai_health.md --speaker "Claudia Garmendia" --slides 8
+python main.py generate -i input-md -o output-ppt \
+  --template templates/hpe_template_2026.pptx
 ```
 
-**Step 2 — Convert to PPT with your template:**
+You can skip the draft step and write the markdown yourself — just follow the format described below.
 
-```bash
-python main.py generate -i input-md -o output-ppt --template templates/hpe_template_2026.pptx
-```
+#### CLI options
 
-That's it! You can also skip Step 1 and write the markdown manually.
-
-## CLI Reference
-
-### `draft` — Generate Markdown with AI
+**`draft`** — generate markdown with AI
 
 | Option | Description |
 |--------|-------------|
-| `--topic` | Presentation topic or detailed prompt (required) |
-| `-o, --output` | Output markdown file path (default: `input-md/draft.md`) |
-| `--speaker` | Speaker name for title/closing slides |
+| `--topic` | Presentation topic or detailed prompt *(required)* |
+| `-o, --output` | Output `.md` path (default: `input-md/draft.md`) |
+| `--speaker` | Speaker name for title / closing slides |
 | `--slides` | Approximate number of content slides (default: 7) |
-| `--language` | Presentation language (auto-detected if not set) |
-| `--base-url` | LLM API base URL (or set `LLM_BASE_URL` env var) |
-| `--model` | LLM model name (or set `LLM_MODEL` env var) |
-| `--api-key` | API key (or set `LLM_API_KEY` env var) |
+| `--language` | Presentation language (auto-detected if omitted) |
+| `--base-url` | LLM API base URL (or `LLM_BASE_URL` env) |
+| `--model` | Model name (or `LLM_MODEL` env) |
+| `--api-key` | API key (or `LLM_API_KEY` env) |
 
-### `generate` — Convert Markdown to PPT
+**`generate`** — convert markdown to PPTX
 
 | Option | Description |
 |--------|-------------|
-| `-i, --input` | Input directory with markdown files (required) |
-| `-o, --output` | Output directory for PPT files (required) |
+| `-i, --input` | Input directory with `.md` files *(required)* |
+| `-o, --output` | Output directory for `.pptx` files *(required)* |
 | `-t, --template` | Template path (default: `templates/modern_template.pptx`) |
-| `-m, --mode` | Generation mode: `simple` or `detailed` (default: simple) |
-| `-c, --clean` | Clean existing PPT files first |
+| `-m, --mode` | `simple` or `detailed` (default: simple) |
+| `-c, --clean` | Remove existing PPTX files in output dir first |
+
+**`template`** — generate built-in themes
+
+```bash
+python main.py template --all                 # all themes
+python main.py template --theme dark -o templates/dark.pptx
+```
+
+**`check`** — verify environment and dependencies
+
+```bash
+python main.py check
+```
 
 
 ## Project Structure
