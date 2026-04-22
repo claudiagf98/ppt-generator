@@ -16,6 +16,9 @@ from typing import Dict, List, Tuple, Optional
 from lxml import etree
 import re
 import zipfile
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class PPTGenerator:
@@ -23,23 +26,26 @@ class PPTGenerator:
     
     # Keywords for detecting slide types
     TITLE_KEYWORDS = []  # First slide is always title
-    TOC_KEYWORDS = ['目录', '大纲', 'contents', 'outline', 'agenda']
-    SECTION_KEYWORDS = ['章节', '部分', 'section', 'part']
-    CLOSING_KEYWORDS = ['总结', '结束', '谢谢', '感谢', 'summary',
-                        'thank', 'q&a', '问答', '引用', '参考']
+    TOC_KEYWORDS = ['contents', 'outline', 'agenda']
+    SECTION_KEYWORDS = ['section', 'part']
+    CLOSING_KEYWORDS = ['summary', 'thank', 'gracias']
     
     def __init__(self, template_path: str = None):
         self.template_path = template_path or "templates/modern_template.pptx"
+        logger.info("Loading template: %s", self.template_path)
         self.prs = Presentation(self.template_path)
         
         # Extract theme from template slides before clearing them
         self.theme = self._extract_theme_from_slides()
+        logger.info("Extracted theme: %s", {k: str(v) for k, v in self.theme.items()})
         self.footer_text = self._extract_footer_text()
+        logger.info("Footer text: %r", self.footer_text)
         
         # Remove any existing slides from template (keep only layouts)
         self._clear_existing_slides()
         
         self.slide_layouts = self._get_layouts_by_name()
+        logger.info("Mapped layouts: %s", [k for k in self.slide_layouts if k in ('title','toc','section','content','closing')])
         self.slide_index = 0  # Track slide position
     
     @staticmethod
@@ -359,7 +365,7 @@ class PPTGenerator:
         """Clean up title text."""
         # Remove markdown heading markers
         title = raw_title.lstrip('#').strip()
-        # Remove leading numbers (e.g., "2. 目录页" -> "目录页")
+        # Remove leading numbers (e.g., "2. Agenda" -> "Agenda")
         title = re.sub(r'^\d+\.\s*', '', title)
         return title
 
@@ -371,13 +377,13 @@ class PPTGenerator:
         
         for i, line in enumerate(lines[start_idx:], start_idx):
             stripped = line.strip()
-            if stripped.startswith('- **副标题**') or stripped.startswith('- **Subtitle**'):
+            if stripped.startswith('- **Subtitle**'):
                 subtitle = stripped.split(':', 1)[-1].strip() if ':' in stripped else ''
                 new_start = i + 1
-            elif stripped.startswith('- **日期**') or stripped.startswith('- **Date**'):
+            elif stripped.startswith('- **Date**'):
                 self._title_meta['date'] = stripped.split(':', 1)[-1].strip() if ':' in stripped else ''
                 new_start = i + 1
-            elif stripped.startswith('- **演讲者**') or stripped.startswith('- **Speaker**'):
+            elif stripped.startswith('- **Speaker**'):
                 self._title_meta['speaker'] = stripped.split(':', 1)[-1].strip() if ':' in stripped else ''
                 new_start = i + 1
             elif stripped and not stripped.startswith('-'):
@@ -394,7 +400,7 @@ class PPTGenerator:
         filtered_lines = []
         skip_refs = False
         for line in lines:
-            if '**参考文献**' in line or '**参考资料**' in line:
+            if '**References**' in line or '**Bibliography**' in line:
                 skip_refs = True
                 continue
             if skip_refs:
@@ -482,14 +488,22 @@ class PPTGenerator:
             
             p.level = item.get('level', 0)
                        
-            # Set bullet via XML for reliable rendering
+            # Set bullet via XML
             if item.get('is_bullet', False):
                 pPr = p._p.get_or_add_pPr()
                 buNone = pPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}buNone')
                 if buNone is not None:
                     pPr.remove(buNone)
-                buChar = etree.SubElement(pPr, '{http://schemas.openxmlformats.org/drawingml/2006/main}buChar')
-                buChar.set('char', '\u2022')
+                existing_bu = pPr.find('{http://schemas.openxmlformats.org/drawingml/2006/main}buChar')
+                if existing_bu is None:
+                    buChar = etree.SubElement(pPr, '{http://schemas.openxmlformats.org/drawingml/2006/main}buChar')
+                    buChar.set('char', '\u2022')
+                # Set indent/margin per level for proper spacing (EMUs)
+                level = item.get('level', 0)
+                mar_l = str(457200 + level * 457200)   # 0.5in per level
+                indent = str(-228600)                   # 0.25in hanging indent
+                pPr.set('marL', mar_l)
+                pPr.set('indent', indent)
             
             # Add formatted runs (handles **bold** inline markers)
             self._add_formatted_runs(
@@ -549,6 +563,7 @@ class PPTGenerator:
                 break
         
         if not title:
+            logger.warning("No title found in slide content, skipping")
             return None
             
         # Get content and detect slide type
@@ -557,6 +572,7 @@ class PPTGenerator:
         
         # Get appropriate layout
         layout = self._get_layout(slide_type)
+        logger.info("Slide %d: type=%s layout=%r title=%r", self.slide_index + 1, slide_type, layout.name, title)
         slide = self.prs.slides.add_slide(layout)
         
         # Apply theme background
@@ -733,16 +749,19 @@ class PPTGenerator:
 
     def process_markdown_file(self, markdown_path: str, output_path: str):
         """Process a markdown file and generate PowerPoint presentation."""
+        logger.info("Processing markdown: %s", markdown_path)
         with open(markdown_path, 'r', encoding='utf-8') as f:
             content = f.read()
         
         slides_content = self._split_into_slides(content)
+        logger.info("Split into %d slides", len(slides_content))
         
         for i, slide_content in enumerate(slides_content):
             if slide_content.strip():
                 self.create_slide(slide_content.strip(), is_first=(i == 0))
         
         self.prs.save(output_path)
+        logger.info("Saved presentation: %s (%d slides)", output_path, len(self.prs.slides))
 
     def apply_theme(self, theme_name: str):
         """Apply a predefined theme to the presentation."""

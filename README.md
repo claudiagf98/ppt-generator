@@ -25,7 +25,7 @@ pip install -r requirements.txt
 Place your corporate `.pptx` template in `templates/`, or generate the built-in ones:
 
 ```bash
-python main.py template --all
+python app/main.py template --all
 ```
 
 ### Environment variables
@@ -57,7 +57,7 @@ docker compose up --build
 **Or run locally:**
 
 ```bash
-streamlit run app.py
+streamlit run app/app.py
 ```
 
 Then open [http://localhost:8501](http://localhost:8501).
@@ -76,7 +76,7 @@ From the sidebar you can choose the template and adjust LLM settings. The workfl
 #### Draft markdown with AI
 
 ```bash
-python main.py draft --topic "AI in Healthcare" \
+python app/main.py draft --topic "AI in Healthcare" \
   -o input-md/ai_health.md \
   --speaker "Claudia Garmendia" \
   --slides 8
@@ -85,7 +85,7 @@ python main.py draft --topic "AI in Healthcare" \
 #### Convert markdown to PPTX
 
 ```bash
-python main.py generate -i input-md -o output-ppt \
+python app/main.py generate -i input-md -o output-ppt \
   --template templates/hpe_template_2026.pptx
 ```
 
@@ -119,14 +119,14 @@ You can skip the draft step and write the markdown yourself — just follow the 
 **`template`** — generate built-in themes
 
 ```bash
-python main.py template --all                 # all themes
-python main.py template --theme dark -o templates/dark.pptx
+python app/main.py template --all                 # all themes
+python app/main.py template --theme dark -o templates/dark.pptx
 ```
 
 **`check`** — verify environment and dependencies
 
 ```bash
-python main.py check
+python app/main.py check
 ```
 
 
@@ -146,8 +146,9 @@ ppt-agents/
 ├── templates/                    # PowerPoint templates (.pptx)
 ├── input-md/                     # Input markdown files
 ├── output-ppt/                   # Generated presentations
-├── app.py                        # Streamlit web UI
-├── main.py                       # Unified CLI entry point
+├── app/
+│   ├── app.py                    # Streamlit web UI
+│   └── main.py                   # Unified CLI entry point
 ├── Dockerfile                    # Container image
 ├── docker-compose.yml            # One-command deploy
 ├── .env                          # LLM settings (not committed)
@@ -217,6 +218,10 @@ Use `---` on its own line to separate slides.
 # Thank you
 - **Subtitle**: Your Name
 ```
+
+## References
+
+- [ppt-agents](https://github.com/chenxingqiang/ppt-agents) — original project this tool is based on
 
 ## Contributors
 
