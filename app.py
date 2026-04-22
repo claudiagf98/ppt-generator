@@ -25,7 +25,7 @@ template_names = {os.path.splitext(os.path.basename(t))[0]: t for t in _template
 with st.sidebar:
     st.header("Settings")
     template_choice = st.selectbox(
-        "Template",
+        "Select PPT Template",
         options=list(template_names.keys()),
         index=list(template_names.keys()).index("hpe_template_2026")
         if "hpe_template_2026" in template_names
@@ -45,12 +45,6 @@ with st.sidebar:
         "Model",
         value=os.getenv("LLM_MODEL", "Qwen/Qwen3-VL-30B-A3B-Instruct-FP8"),
         key="sidebar_llm_model",
-    )
-    llm_api_key = st.text_input(
-        "API Key",
-        value=os.getenv("LLM_API_KEY", "none"),
-        type="password",
-        key="sidebar_llm_key",
     )
 
 # ── Step 1: Generate Markdown ────────────────────────────────────────────────
@@ -79,7 +73,7 @@ if st.button("Generate Markdown", type="primary", disabled=not topic, key="btn_g
                 topic=topic,
                 output_path=md_path,
                 base_url=llm_base_url,
-                api_key=llm_api_key,
+                api_key="none",
                 model=llm_model,
                 num_slides=int(num_slides),
                 language=language or None,

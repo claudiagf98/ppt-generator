@@ -43,6 +43,26 @@ python main.py template
 
 ## Quick Start
 
+### Web UI (recommended)
+
+The easiest way to use PPT Gen is the Streamlit web interface, which guides you through both steps — AI markdown drafting and PPTX generation — without touching the command line.
+
+**With Docker Compose:**
+
+```bash
+docker compose up --build
+```
+
+Open [http://localhost:8501](http://localhost:8501) in your browser.
+
+> The `.env` file is loaded automatically for LLM settings. Templates are mounted from `templates/`, so you can add or swap `.pptx` files without rebuilding the image.
+
+**Without Docker:**
+
+```bash
+streamlit run app.py
+```
+
 ### Check Environment
 
 ```bash
@@ -128,7 +148,11 @@ ppt-agents/
 ├── templates/                    # PowerPoint templates (.pptx)
 ├── input-md/                     # Input markdown files
 ├── output-ppt/                   # Generated presentations
+├── app.py                        # Streamlit web UI
 ├── main.py                       # Unified CLI entry point
+├── Dockerfile                    # Container image
+├── docker-compose.yml            # One-command deploy
+├── .env                          # LLM settings (not committed)
 ├── requirements.txt              # Python dependencies
 ├── LICENSE                       # MIT License
 └── README.md                     # This file

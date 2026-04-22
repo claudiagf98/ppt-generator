@@ -397,7 +397,7 @@ def create_parser() -> argparse.ArgumentParser:
         epilog="""
 Examples:
   %(prog)s generate -i iechor-bp-md -o iechor-bp-ppt
-  %(prog)s generate -i llm-lecture-md -o llm-lecture-ppt --mode detailed
+  %(prog)s generate -i input-md -o output-ppt --mode detailed
   %(prog)s template --theme modern --output templates/modern.pptx
   %(prog)s template --all
   %(prog)s draft --topic "AI in Healthcare" -o input-md/ai_health.md
