@@ -1,16 +1,16 @@
-# PPT Agents
+# PPT Gen
 
 A Python-based tool for automatically generating PowerPoint presentations from markdown files. This tool uses intelligent layout analysis to format and structure content, making it easy to create professional presentations from markdown documentation.
 
 ## Features
 
+- **AI-Powered Markdown Generation**: Generate presentation content from a topic using an LLM (OpenAI-compatible endpoint)
 - **Markdown to PowerPoint Conversion**: Convert markdown files to professional PPT presentations
-- **Automatic Content Layout**: Smart analysis and positioning of content elements
-- **Table Support**: Academic-style table formatting with alternating row colors
-- **Multiple Themes**: Support for modern, tech, nature, elegant, vibrant, corporate, creative, dark themes
-- **Template System**: Customizable PowerPoint templates
+- **Custom Template Support**: Use your own corporate templates (e.g. HPE) — the tool reads layouts, footers, and theme colors automatically
+- **Automatic Content Layout**: Smart slide type detection (title, agenda, section, content, closing)
+- **Inline Bold Formatting**: Supports `**bold**` text within bullet points
+- **Multiple Built-in Themes**: modern, tech, nature, elegant, vibrant, corporate, creative, dark
 - **Batch Processing**: Process multiple markdown files at once
-- **Reference Management**: Automatic reference numbering and formatting
 - **Unified CLI**: Single command-line interface for all operations
 
 ## Installation
@@ -18,8 +18,8 @@ A Python-based tool for automatically generating PowerPoint presentations from m
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/yourusername/ppt-agents.git
-cd ppt-agents
+git clone 
+cd ppt-gen
 ```
 
 2. Create a virtual environment (recommended):
@@ -45,140 +45,93 @@ python main.py template
 
 ### Check Environment
 
-Verify your environment and dependencies are set up correctly:
-
 ```bash
 python main.py check
 ```
 
-### Generate Templates
-
-Generate the default modern template:
+### Generate Built-in Templates
 
 ```bash
-python main.py template
-```
+# Generate all theme templates
+python main.py template --all
 
-Generate a specific theme template:
-
-```bash
+# Generate a specific theme
 python main.py template --theme dark --output templates/dark_template.pptx
 ```
 
-Generate all theme templates:
+### Use a Custom Corporate Template
+
+Place your `.pptx` template in `templates/` and pass it with `--template`:
 
 ```bash
-python main.py template --all
+python main.py generate -i input-md -o output-ppt --template templates/my_company_template.pptx
 ```
 
-### Generate Presentations from Markdown
+The tool will automatically detect layouts (Cover, Agenda, Divider, Title and Content, Thank You) and extract theme colors and fonts.
 
-Process iEchor BP markdown files:
+### Two-Step Workflow: AI Draft → PPT
+
+**Step 1 — Generate markdown with AI:**
 
 ```bash
-python main.py generate -i iechor-bp-md -o iechor-bp-ppt
+python main.py draft --topic "AI in Healthcare" -o input-md/ai_health.md --speaker "Claudia Garmendia" --slides 8
 ```
 
-Process LLM lecture markdown files with detailed mode:
+**Step 2 — Convert to PPT with your template:**
 
 ```bash
-python main.py generate -i llm-lecture-md -o llm-lecture-ppt --mode detailed
+python main.py generate -i input-md -o output-ppt --template templates/hpe_template_2026.pptx
 ```
 
-Clean existing files before generating:
-
-```bash
-python main.py generate -i iechor-bp-md -o iechor-bp-ppt --clean
-```
-
-Use a custom template:
-
-```bash
-python main.py generate -i input-md -o output-ppt --template templates/dark_template.pptx
-```
-
-### Programmatic Usage
-
-```python
-from src import PPTGenerator, MarkdownReader
-
-# Simple generation from markdown
-generator = PPTGenerator("templates/modern_template.pptx")
-generator.process_markdown_file("input.md", "output.pptx")
-
-# Detailed generation with template reader
-from src import PPTTemplateReader, DetailedPPTGenerator
-
-template_reader = PPTTemplateReader("templates/modern_template.pptx")
-markdown_reader = MarkdownReader("input.md")
-ppt_gen = DetailedPPTGenerator(template_reader, markdown_reader, "output/")
-ppt_gen.generate_ppt()
-```
+That's it! You can also skip Step 1 and write the markdown manually.
 
 ## CLI Reference
 
-```
-usage: ppt-agents [-h] {generate,template,check} ...
+### `draft` — Generate Markdown with AI
 
-Generate PowerPoint presentations from markdown files
+| Option | Description |
+|--------|-------------|
+| `--topic` | Presentation topic or detailed prompt (required) |
+| `-o, --output` | Output markdown file path (default: `input-md/draft.md`) |
+| `--speaker` | Speaker name for title/closing slides |
+| `--slides` | Approximate number of content slides (default: 7) |
+| `--language` | Presentation language (auto-detected if not set) |
+| `--base-url` | LLM API base URL (or set `LLM_BASE_URL` env var) |
+| `--model` | LLM model name (or set `LLM_MODEL` env var) |
+| `--api-key` | API key (or set `LLM_API_KEY` env var) |
 
-positional arguments:
-  {generate,template,check}
-                        Available commands
-    generate            Generate PPT from markdown files
-    template            Generate PowerPoint templates
-    check               Check environment and dependencies
-
-Examples:
-  ppt-agents generate -i iechor-bp-md -o iechor-bp-ppt
-  ppt-agents generate -i llm-lecture-md -o llm-lecture-ppt --mode detailed
-  ppt-agents template --theme modern --output templates/modern.pptx
-  ppt-agents template --all
-  ppt-agents check
-```
-
-### Generate Command Options
+### `generate` — Convert Markdown to PPT
 
 | Option | Description |
 |--------|-------------|
 | `-i, --input` | Input directory with markdown files (required) |
 | `-o, --output` | Output directory for PPT files (required) |
-| `-t, --template` | Template path (default: templates/modern_template.pptx) |
+| `-t, --template` | Template path (default: `templates/modern_template.pptx`) |
 | `-m, --mode` | Generation mode: `simple` or `detailed` (default: simple) |
 | `-c, --clean` | Clean existing PPT files first |
 
-### Template Command Options
 
-| Option | Description |
-|--------|-------------|
-| `--theme` | Theme name: modern, tech, nature, elegant, vibrant, corporate, creative, dark |
-| `--output` | Output path for template |
-| `--all` | Generate all theme templates |
-| `--width` | Slide width in inches (default: 13.33) |
-| `--height` | Slide height in inches (default: 7.5) |
 
 ## Project Structure
 
 ```
 ppt-agents/
 ├── src/
-│   ├── __init__.py           # Module exports
-│   ├── layout_analyzer.py    # Content layout analysis
-│   ├── md_reader.py          # Markdown file parsing
-│   ├── ppt_gen.py            # Detailed PPT generator
-│   ├── ppt_generator.py      # Core PPT generation
-│   ├── ppt_template_generator.py  # Template creation
-│   └── ppt_template_reader.py     # Template reading
-├── templates/
-│   └── modern_template.pptx  # Default template
-├── iechor-bp-md/             # Input: iEchor BP markdown files
-├── iechor-bp-ppt/            # Output: Generated presentations
-├── llm-lecture-md/           # Input: LLM lecture markdown files
-├── llm-lecture-ppt/          # Output: Generated presentations
-├── main.py                   # Unified CLI entry point
-├── requirements.txt          # Python dependencies
-├── LICENSE                   # MIT License
-└── README.md                 # This file
+│   ├── __init__.py               # Module exports
+│   ├── llm_md_generator.py       # AI-powered markdown generation
+│   ├── ppt_generator.py          # Core PPT generation
+│   ├── ppt_template_generator.py # Built-in template creation
+│   ├── ppt_template_reader.py    # Template reading
+│   ├── layout_analyzer.py        # Content layout analysis
+│   ├── md_reader.py              # Markdown file parsing
+│   └── ppt_gen.py                # Detailed PPT generator
+├── templates/                    # PowerPoint templates (.pptx)
+├── input-md/                     # Input markdown files
+├── output-ppt/                   # Generated presentations
+├── main.py                       # Unified CLI entry point
+├── requirements.txt              # Python dependencies
+├── LICENSE                       # MIT License
+└── README.md                     # This file
 ```
 
 ## Markdown Format
@@ -198,92 +151,52 @@ The tool supports standard markdown with the following features:
 - Links and references
 
 ### Slide Separation
-Use `---` to separate slides in a single markdown file.
+Use `---` on its own line to separate slides.
 
 ### Example Markdown
 
 ```markdown
 # Presentation Title
+- **Subtitle**: Brief description
+- **Speaker**: Your Name
+- **Date**: April 2026
+
+---
+
+## Agenda
+1. Introduction
+2. Key Topics
+3. Conclusion
 
 ---
 
 ## Introduction
-
 - First point
 - Second point
-- Third point
+- **Important**: This text will be bold in the slide
+  - Sub-bullet point
 
 ---
 
-## Data Overview
-
-| Category | Value | Notes |
-|----------|-------|-------|
-| A        | 100   | High  |
-| B        | 75    | Medium|
-| C        | 50    | Low   |
+## Key Applications
+- **Feature A**: Description of feature A
+- **Feature B**: Description of feature B
+- **Feature C**: Description of feature C
 
 ---
 
 ## Conclusion
-
-Key takeaways:
 - Summary point 1
 - Summary point 2
+- Next steps
+
+---
+
+# Thank you
+- **Subtitle**: Your Name
 ```
 
-## Available Themes
+## Contributors
 
-| Theme | Description |
-|-------|-------------|
-| **modern** | Clean, professional look with blue accents |
-| **tech** | Futuristic theme with neon colors on dark background |
-| **nature** | Green eco-friendly theme |
-| **elegant** | Sophisticated with warm tones |
-| **vibrant** | Colorful and energetic |
-| **corporate** | Business professional with navy blue |
-| **creative** | Artistic with pink and orange accents |
-| **dark** | Dark mode with high contrast cyan and magenta |
+- Claudia Garmendia - [github](https://github.com/claudia-garmendia-hpeprod)
 
-## Configuration
-
-### Font Sizes
-
-Font sizes can be configured in `src/ppt_generator.py`:
-
-```python
-font_sizes = {
-    1: Pt(40),      # Heading 1
-    2: Pt(32),      # Heading 2
-    3: Pt(28),      # Heading 3
-    'body': Pt(18), # Normal text
-    'table_header': Pt(16),
-    'table_cell': Pt(14),
-}
-```
-
-### Table Styles
-
-Table appearance can be customized in the `table_styles` dictionary.
-
-## Dependencies
-
-- `python-pptx>=0.6.21` - PowerPoint file creation
-- `markdown>=3.4.3` - Markdown parsing
-- `beautifulsoup4>=4.12.0` - HTML/XML parsing
-- `PyYAML>=6.0.1` - YAML configuration
-- `python-frontmatter>=1.0.0` - Frontmatter parsing
-- `python-dotenv>=1.0.0` - Environment variables
-- `lxml>=4.9.0` - XML processing
-
-## Contributing
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
